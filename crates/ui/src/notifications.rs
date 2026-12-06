@@ -296,15 +296,23 @@ impl MessagingUi {
 		}
 	}
 
-	/// Draws the server rail: the Home button with its request badge, direct conversations with
-	/// unread messages, and servers and folders with their badges.
-	/// Leaves the open server for direct messages, as the rail's home tile does.
-	pub(super) fn open_home(&mut self, state: &mut State, commands: &mut Vec<Command>) {
-		self.guild = None;
-		if let Some(command) = state.open_messages() {
-			commands.push(command);
+	fn handle_home_button(
+		&mut self,
+		response: &egui::Response,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
+		response.context_menu(|ui| {
+			ui.set_width(232.0);
+			self.server_menu.all_read_item(ui, state);
+		});
+		if response.clicked() {
+			self.guild = None;
+			if let Some(command) = state.open_messages() {
+				commands.push(command);
+			}
+			self.search.open = false;
 		}
-		self.search.open = false;
 	}
 
 	/// The home tile beside the server name while the rail is hidden. Its right-click menu
@@ -341,16 +349,10 @@ impl MessagingUi {
 		);
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
-		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			ui.set_width(232.0);
-			self.server_menu.all_read_item(ui, state);
-		});
-		if response.clicked() {
-			self.open_home(state, commands);
-		}
+		self.handle_home_button(&response.on_hover_text(&label), state, commands);
 	}
 
+	/// Draws the server rail: Home, unread direct conversations, and servers and folders.
 	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -426,13 +428,7 @@ impl MessagingUi {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
 				design::rail_name(&response, &label);
-				response.context_menu(|ui| {
-					ui.set_width(232.0);
-					self.server_menu.all_read_item(ui, state);
-				});
-				if response.clicked() {
-					self.open_home(state, commands);
-				}
+				self.handle_home_button(&response, state, commands);
 				self.scroll
 					.attach(
 						ui,

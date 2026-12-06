@@ -2129,7 +2129,7 @@ impl MessagingUi {
 					})
 			}
 			Action::ToggleServerList => {
-				self.set_server_list_hidden(!self.hide_server_list);
+				self.hide_server_list = !self.hide_server_list;
 				None
 			}
 			Action::PreviousServer | Action::NextServer => {
@@ -6071,7 +6071,7 @@ impl MessagingUi {
 					.show(ui, |ui| self.account_card(ui, state, &mut commands));
 				if hidden {
 					// Previous/Next Server still follow the folder order the rail would load.
-					self.request_guild_folders(state, &mut commands);
+					Self::request_guild_folders(state, &mut commands);
 				} else {
 					self.notification_rail(ui, state, &mut commands);
 				}

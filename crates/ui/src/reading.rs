@@ -3,17 +3,6 @@ use egui::containers::panel::PanelState;
 use model::ReadingPreferences;
 
 impl MessagingUi {
-	/// Shows or hides the server rail, from the setting, its shortcut or Reset layout.
-	pub(super) fn set_server_list_hidden(&mut self, hidden: bool) {
-		self.hide_server_list = hidden;
-	}
-
-	/// Whether the rail is hidden this frame. The folder settings dialog is drawn with the rail,
-	/// so an open one keeps the rail until it closes; the rail then hides by itself.
-	pub(super) fn server_list_hidden(&self) -> bool {
-		self.hide_server_list && !self.folder_editor_open()
-	}
-
 	pub fn apply_reading_preferences(&mut self, ctx: &egui::Context, value: ReadingPreferences) {
 		if !value.is_valid() {
 			return;
@@ -123,11 +112,8 @@ impl MessagingUi {
 				&mut show_servers,
 			);
 		});
-		if show_servers == self.hide_server_list {
-			self.set_server_list_hidden(!show_servers);
-		}
+		self.hide_server_list = !reset && !show_servers;
 		if reset {
-			self.set_server_list_hidden(false);
 			let defaults = ReadingPreferences::default();
 			value.zoom_percent = defaults.zoom_percent;
 			value.sidebar_width = defaults.sidebar_width;
