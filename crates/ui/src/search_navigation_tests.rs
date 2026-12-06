@@ -184,6 +184,73 @@ fn click(
 }
 
 #[test]
+fn server_list_shortcut_works_while_typing_and_keeps_the_saved_width() {
+	let ctx = egui::Context::default();
+	let mut state = state();
+	let mut view = MessagingUi::default();
+	let toggle = key(
+		egui::Key::S,
+		egui::Modifiers {
+			shift: !cfg!(target_os = "macos"),
+			alt: cfg!(target_os = "macos"),
+			..primary()
+		},
+	);
+	let mut navigation_id = egui::Id::NULL;
+	ctx.run_ui(egui::RawInput::default(), |ui| {
+		navigation_id = ui.scope_id().with("navigation");
+	})
+	.drop_without_applying_deltas();
+	let navigation_width = || {
+		egui::containers::panel::PanelState::load(&ctx, navigation_id)
+			.expect("navigation panel has been drawn")
+			.size()
+			.x
+	};
+	// The saved list width stays the same as the conversation expands into the rail's space.
+	for saved in [240, 190] {
+		view.reading_preferences.sidebar_width = saved;
+		for _ in 0..3 {
+			frame(&ctx, &mut view, &mut state, vec![], false, false);
+		}
+		frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Text("Draft".into())],
+			false,
+			false,
+		);
+		let shown = navigation_width();
+		for hidden in [true, false] {
+			frame(
+				&ctx,
+				&mut view,
+				&mut state,
+				vec![toggle.clone()],
+				false,
+				false,
+			);
+			assert_eq!(view.hide_server_list, hidden);
+			for _ in 0..3 {
+				frame(&ctx, &mut view, &mut state, vec![], false, false);
+			}
+			let freed_space = if hidden {
+				notifications::RAIL_WIDTH
+			} else {
+				0.0
+			};
+			assert!((shown - navigation_width() - freed_space).abs() < 1.0);
+			assert_eq!(
+				view.reading_preferences.sidebar_width, saved,
+				"showing or hiding the rail never rewrites the saved width"
+			);
+		}
+		assert_eq!(state.drafts.remove(&Id(10)).as_deref(), Some("Draft"));
+	}
+}
+
+#[test]
 fn conversation_search_shortcut_focuses_from_composer_and_preserves_results() {
 	let ctx = egui::Context::default();
 	let mut state = state();

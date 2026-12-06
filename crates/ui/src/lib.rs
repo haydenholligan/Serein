@@ -463,6 +463,9 @@ pub struct MessagingUi {
 	pub native_title_bar_required: bool,
 	pub hide_window_decorations: bool,
 	pub custom_title_bar: bool,
+	/// Hides the server icon column left of the channel list. Stored inverted on disk as
+	/// `show_server_list`, so a default `MessagingUi` shows the rail.
+	pub hide_server_list: bool,
 	pub custom_font: fonts::Settings,
 	/// Which GPU renders the window; the running adapter only changes on restart.
 	pub gpu_preference: model::GpuPreference,
@@ -525,6 +528,7 @@ pub struct MessagingUi {
 	pub spelling: spelling::Spelling,
 	reading_sidebar_applied: Option<u16>,
 	reading_sidebar_constrained: bool,
+	reading_sidebar_reserved: f32,
 	reading_zoom_pending: bool,
 	/// Slider value while the pointer is still down; zoom is applied on release so the
 	/// slider does not rescale under the cursor mid-drag.
@@ -2066,7 +2070,7 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		use model::KeybindAction as Action;
-		const ACTIONS: [Action; 12] = [
+		const ACTIONS: [Action; 13] = [
 			Action::NavigateBack,
 			Action::NavigateForward,
 			Action::PreviousChannel,
@@ -2075,6 +2079,7 @@ impl MessagingUi {
 			Action::NextUnreadChannel,
 			Action::PreviousServer,
 			Action::NextServer,
+			Action::ToggleServerList,
 			Action::MarkChannelRead,
 			Action::OpenEmojiPicker,
 			Action::OpenGifPicker,
@@ -2122,6 +2127,10 @@ impl MessagingUi {
 					.step(state.selected, action == Action::NextUnreadChannel, |id| {
 						reachable(id) && state.unread(id) == Some(true)
 					})
+			}
+			Action::ToggleServerList => {
+				self.set_server_list_hidden(!self.hide_server_list);
+				None
 			}
 			Action::PreviousServer | Action::NextServer => {
 				let order = server_order(state);
@@ -2732,6 +2741,9 @@ impl MessagingUi {
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
+						if self.server_list_hidden() {
+							self.home_button(ui, state, commands, on_banner);
+						}
 						self.server_menu.header(ui, state, guild, title, on_banner);
 						return;
 					}
@@ -6003,7 +6015,12 @@ impl MessagingUi {
 		}
 		// Server rail and channel list share one resizable column so the account card can
 		// span both, like Discord's bottom-left user pill.
-		let rail = notifications::RAIL_WIDTH;
+		let hidden = self.server_list_hidden();
+		let rail = if hidden {
+			0.0
+		} else {
+			notifications::RAIL_WIDTH
+		};
 		let sidebar_max = self.prepare_reading_sidebar(ui, "navigation", rail);
 		// See-through chrome paints each section once; a shared column coat would stack under
 		// the rail and account strip and make them denser than the title bar.
@@ -6052,11 +6069,17 @@ impl MessagingUi {
 							}),
 					)
 					.show(ui, |ui| self.account_card(ui, state, &mut commands));
-				self.notification_rail(ui, state, &mut commands);
+				if hidden {
+					// Previous/Next Server still follow the folder order the rail would load.
+					self.request_guild_folders(state, &mut commands);
+				} else {
+					self.notification_rail(ui, state, &mut commands);
+				}
 				// The lists sit on their own rounded surface beside the rail, above the card.
 				let lists = ui.available_rect_before_wrap();
 				// A window image continues the lists into the card strip, so only it stays square.
-				let rounded = !design::has_window_background(ui);
+				// Without the rail the lists start at the window edge, which is square too.
+				let rounded = !hidden && !design::has_window_background(ui);
 				let fill = design::section_surface(
 					ui,
 					background.sidebar,
